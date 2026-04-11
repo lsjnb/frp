@@ -20,6 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	goliblog "github.com/fatedier/golib/log"
+
 	"github.com/fatedier/frp/pkg/util/log"
 )
 
@@ -39,11 +41,20 @@ type Logger struct {
 	prefixes []LogPrefix
 
 	prefixString atomic.Pointer[string]
+	logger       *goliblog.Logger
 }
 
 func New() *Logger {
 	return &Logger{
 		prefixes: make([]LogPrefix, 0),
+		logger:   log.Logger,
+	}
+}
+
+func NewWithLogger(logger *goliblog.Logger) *Logger {
+	return &Logger{
+		prefixes: make([]LogPrefix, 0),
+		logger:   logger,
 	}
 }
 
@@ -101,6 +112,9 @@ func (l *Logger) renderPrefixString() {
 func (l *Logger) Spawn() *Logger {
 	nl := New()
 	l.mu.Lock()
+	if l.logger != nil {
+		nl.logger = l.logger
+	}
 	nl.prefixes = append(nl.prefixes, l.prefixes...)
 	l.mu.Unlock()
 	nl.renderPrefixString()
@@ -114,22 +128,29 @@ func (l *Logger) getPrefixString() string {
 	return ""
 }
 
+func (l *Logger) loggerOrDefault() *goliblog.Logger {
+	if l.logger == nil {
+		return log.Logger
+	}
+	return l.logger
+}
+
 func (l *Logger) Errorf(format string, v ...any) {
-	log.Logger.WithPrefix(l.getPrefixString()).Errorf(format, v...)
+	l.loggerOrDefault().WithPrefix(l.getPrefixString()).Errorf(format, v...)
 }
 
 func (l *Logger) Warnf(format string, v ...any) {
-	log.Logger.WithPrefix(l.getPrefixString()).Warnf(format, v...)
+	l.loggerOrDefault().WithPrefix(l.getPrefixString()).Warnf(format, v...)
 }
 
 func (l *Logger) Infof(format string, v ...any) {
-	log.Logger.WithPrefix(l.getPrefixString()).Infof(format, v...)
+	l.loggerOrDefault().WithPrefix(l.getPrefixString()).Infof(format, v...)
 }
 
 func (l *Logger) Debugf(format string, v ...any) {
-	log.Logger.WithPrefix(l.getPrefixString()).Debugf(format, v...)
+	l.loggerOrDefault().WithPrefix(l.getPrefixString()).Debugf(format, v...)
 }
 
 func (l *Logger) Tracef(format string, v ...any) {
-	log.Logger.WithPrefix(l.getPrefixString()).Tracef(format, v...)
+	l.loggerOrDefault().WithPrefix(l.getPrefixString()).Tracef(format, v...)
 }

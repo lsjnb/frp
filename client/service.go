@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/fatedier/golib/crypto"
+	goliblog "github.com/fatedier/golib/log"
 	"github.com/samber/lo"
 
 	"github.com/fatedier/frp/client/proxy"
@@ -77,6 +78,9 @@ type ServiceOptions struct {
 	// If it is empty, it means that the configuration file is not used for initialization.
 	// It may be initialized using command line parameters or called directly.
 	ConfigFilePath string
+
+	// Logger is the logger instance for this service. If nil, uses the global logger.
+	Logger *goliblog.Logger
 
 	// ClientSpec is the client specification that control the client behavior.
 	ClientSpec *msg.ClientSpec
@@ -146,6 +150,9 @@ type Service struct {
 	aggregator   *source.Aggregator
 	configSource *source.ConfigSource
 	storeSource  *source.StoreSource
+
+	// logger instance for this service
+	logger *goliblog.Logger
 
 	unsafeFeatures *security.UnsafeFeatures
 
@@ -233,6 +240,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 		storeSource:      storeSource,
 		connectorCreator: options.ConnectorCreator,
 		handleWorkConnCb: options.HandleWorkConnCb,
+		logger:           options.Logger,
 	}
 
 	if webServer != nil {
@@ -252,7 +260,11 @@ func (svr *Service) Run(ctx context.Context) error {
 		cancel(nil)
 		return ctx.Err()
 	}
-	svr.ctx = xlog.NewContext(ctx, xlog.FromContextSafe(ctx))
+	xl := xlog.FromContextSafe(ctx)
+	if svr.logger != nil {
+		xl = xlog.NewWithLogger(svr.logger)
+	}
+	svr.ctx = xlog.NewContext(ctx, xl)
 	svr.cancel = cancel
 	svr.lifecycleMu.Unlock()
 	defer cancel(nil)
