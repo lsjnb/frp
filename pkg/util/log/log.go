@@ -17,6 +17,8 @@ package log
 import (
 	"bytes"
 	"os"
+	"sync"
+	"sync/atomic"
 
 	"github.com/fatedier/golib/log"
 )
@@ -29,7 +31,11 @@ var (
 	ErrorLevel = log.ErrorLevel
 )
 
-var Logger *log.Logger
+var (
+	Logger       *log.Logger
+	loggerMu     sync.Mutex
+	currentLevel atomic.Int32
+)
 
 func init() {
 	Logger = log.New(
@@ -37,17 +43,55 @@ func init() {
 		log.AddCallerSkip(1),
 		log.WithLevel(log.InfoLevel),
 	)
+	currentLevel.Store(int32(log.InfoLevel))
+}
+
+func IsLevelEnabled(level log.Level) bool {
+	return log.Level(currentLevel.Load()).Enabled(level)
+}
+
+// SetLogger applies options and a level together and returns a function to restore both.
+// As with InitLogger, replace the logger only when no goroutines are writing logs.
+func SetLogger(level log.Level, options ...log.Option) func() {
+	loggerMu.Lock()
+	defer loggerMu.Unlock()
+	previous, previousLevel := Logger, currentLevel.Load()
+	Logger = Logger.WithOptions(append(options, log.WithLevel(level))...)
+	currentLevel.Store(int32(level))
+	return func() {
+		loggerMu.Lock()
+		defer loggerMu.Unlock()
+		Logger = previous
+		currentLevel.Store(previousLevel)
+	}
 }
 
 func InitLogger(logPath string, levelStr string, maxDays int, disableLogColor bool) {
-	Logger = NewLogger(logPath, levelStr, maxDays, disableLogColor)
+	level, err := log.ParseLevel(levelStr)
+	if err != nil {
+		level = log.InfoLevel
+	}
+	SetLogger(level, loggerOptions(logPath, maxDays, disableLogColor)...)
 }
 
+// NewLogger builds a standalone logger that is not installed as the global logger.
+// It is used to give a single client service its own log destination and level.
 func NewLogger(logPath string, levelStr string, maxDays int, disableLogColor bool) *log.Logger {
+	level, err := log.ParseLevel(levelStr)
+	if err != nil {
+		level = log.InfoLevel
+	}
 	options := []log.Option{
 		log.WithCaller(true),
 		log.AddCallerSkip(1),
 	}
+	options = append(options, loggerOptions(logPath, maxDays, disableLogColor)...)
+	options = append(options, log.WithLevel(level))
+	return log.New(options...)
+}
+
+func loggerOptions(logPath string, maxDays int, disableLogColor bool) []log.Option {
+	options := []log.Option{}
 	if logPath == "console" {
 		if !disableLogColor {
 			options = append(options,
@@ -65,13 +109,7 @@ func NewLogger(logPath string, levelStr string, maxDays int, disableLogColor boo
 		writer.Init()
 		options = append(options, log.WithOutput(writer))
 	}
-
-	level, err := log.ParseLevel(levelStr)
-	if err != nil {
-		level = log.InfoLevel
-	}
-	options = append(options, log.WithLevel(level))
-	return log.New(options...)
+	return options
 }
 
 func Errorf(format string, v ...any) {
@@ -111,6 +149,9 @@ func NewWriteLogger(level log.Level, offset int) *WriteLogger {
 }
 
 func (w *WriteLogger) Write(p []byte) (n int, err error) {
+	if !IsLevelEnabled(w.level) {
+		return len(p), nil
+	}
 	Logger.Log(w.level, w.offset, string(bytes.TrimRight(p, "\n")))
 	return len(p), nil
 }
