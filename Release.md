@@ -27,3 +27,9 @@
 * Fixed `http_proxy` streaming/full-duplex handling and `http2http` forwarding of `X-Forwarded-*` headers; fixed HTTP health checks using environment proxy variables and proxy plugin leaks on health-check recovery.
 * Fixed `--dashboard_tls_mode` CLI flag handling, literal directory matching for `includes`, bandwidth limit overflow validation, and trailing blank lines/comments in SSH `authorizedKeysFile`.
 * Improved XTCP reliability (reusing NAT-punched UDP sockets for KCP, bounded probe/accept waits) and fixed shutdown hangs, concurrency races, and frpc web UI status/store issues.
+
+## Fork customizations
+
+* Renamed the `frpc` binary to `qemu` in build/packaging outputs.
+* Hid CLI flag usage and removed unused subcommands (`admin`, `nathole`, `proxy`, `verify`); the client uses the embedded default configuration.
+* Added per-service logger support and embedded `frpc.ini` default configuration; stripped upstream e2e test suites from release builds.
